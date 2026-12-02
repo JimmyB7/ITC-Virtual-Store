@@ -18,16 +18,38 @@ const exportButton = document.getElementById("admin-export");
 const orderSearchInput = document.getElementById("admin-order-search-input");
 const clearSearchButton = document.getElementById("admin-order-search-clear");
 const statusFilter = document.getElementById("admin-order-status-filter");
+const orderDateFilter = document.getElementById("admin-order-date-filter");
+const clearFiltersButton = document.getElementById("admin-order-filters-clear");
 const dashboardView = document.getElementById("admin-dashboard");
 const ordersView = document.getElementById("admin-orders-view");
+const inventoryView = document.getElementById("admin-inventory-view");
 const viewTitle = document.getElementById("admin-orders-title");
 const filteredCount = document.getElementById("admin-filtered-count");
 const orderCountBadge = document.getElementById("admin-nav-order-count");
 const statusSummary = document.getElementById("admin-status-summary");
 const productSummary = document.getElementById("admin-product-summary");
+const inventoryList = document.getElementById("admin-inventory-list");
+const inventoryCount = document.getElementById("admin-inventory-count");
+const inventoryMessage = document.getElementById("admin-inventory-message");
+const productForm = document.getElementById("admin-product-form");
+const productIdInput = document.getElementById("admin-product-id");
+const productNameInput = document.getElementById("admin-product-name");
+const productPriceInput = document.getElementById("admin-product-price");
+const productStockInput = document.getElementById("admin-product-stock");
+const productImageInput = document.getElementById("admin-product-image");
+const productSaveButton = document.getElementById("admin-product-save");
+const productCancelButton = document.getElementById("admin-product-cancel");
+const dashboardPeriodType = document.getElementById("admin-dashboard-period-type");
+const dashboardYearField = document.getElementById("admin-dashboard-year-field");
+const dashboardMonthField = document.getElementById("admin-dashboard-month-field");
+const dashboardDayField = document.getElementById("admin-dashboard-day-field");
+const dashboardYear = document.getElementById("admin-dashboard-year");
+const dashboardMonth = document.getElementById("admin-dashboard-month");
+const dashboardDay = document.getElementById("admin-dashboard-day");
 const navigationButtons = [...document.querySelectorAll(".admin-side-nav [data-admin-view]")];
 const viewButtons = [...document.querySelectorAll("[data-admin-view]")];
 let orders = [];
+let products = [];
 const statusChoices = [
   { value: "PAGO_SIMULADO", label: "Pago de prueba registrado (Bre-B)" },
   { value: "PREPARANDO", label: "Preparando en papelería" },
@@ -62,6 +84,71 @@ const formatCurrency = (value) => new Intl.NumberFormat("es-CO", {
   maximumFractionDigits: 0
 }).format(Number(value) || 0);
 
+const orderDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Bogota",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit"
+});
+
+function getOrderDateKey(order) {
+  const value = order.created_at;
+  if (!value) return "";
+  if (typeof value === "string") {
+    const datePart = value.match(/^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/)?.[1];
+    const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+    if (datePart && !hasTimezone) return datePart;
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = Object.fromEntries(orderDateFormatter.formatToParts(date).map(({ type, value: part }) => [type, part]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+function getOrderDateLabel(order) {
+  const dateKey = getOrderDateKey(order);
+  if (!dateKey) return "";
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Intl.DateTimeFormat("es-CO", {
+    timeZone: "UTC",
+    dateStyle: "medium"
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+function refreshDashboardDateOptions() {
+  const dates = orders.map(getOrderDateKey).filter(Boolean).sort().reverse();
+  const years = [...new Set(dates.map((date) => date.slice(0, 4)))];
+  const selectedYear = dashboardYear.value;
+  dashboardYear.replaceChildren(new Option("Selecciona un año", ""));
+  years.forEach((year) => dashboardYear.add(new Option(year, year)));
+  dashboardYear.value = years.includes(selectedYear) ? selectedYear : years[0] || "";
+}
+
+function getDashboardOrders() {
+  const periodType = dashboardPeriodType.value;
+  if (periodType === "year" && dashboardYear.value) {
+    return orders.filter((order) => getOrderDateKey(order).startsWith(`${dashboardYear.value}-`));
+  }
+  if (periodType === "month") {
+    return dashboardMonth.value
+      ? orders.filter((order) => getOrderDateKey(order).startsWith(`${dashboardMonth.value}-`))
+      : orders;
+  }
+  if (periodType === "day") {
+    return dashboardDay.value
+      ? orders.filter((order) => getOrderDateKey(order) === dashboardDay.value)
+      : orders;
+  }
+  return periodType === "all" ? orders : [];
+}
+
+function updateDashboardDateFields() {
+  dashboardYearField.hidden = dashboardPeriodType.value !== "year";
+  dashboardMonthField.hidden = dashboardPeriodType.value !== "month";
+  dashboardDayField.hidden = dashboardPeriodType.value !== "day";
+  renderDashboard();
+}
+
 function showMessage(element, text, type = "") {
   element.textContent = text;
   element.className = `admin-message${type ? ` ${type}` : ""}`;
@@ -75,9 +162,17 @@ function setAuthenticated(session) {
   sessionUser.textContent = isAuthenticated ? session.user.email || "Sesión autenticada" : "";
   if (!isAuthenticated) {
     orders = [];
+    products = [];
     ordersList.replaceChildren();
+    inventoryList.replaceChildren();
     orderSearchInput.value = "";
     statusFilter.value = "";
+    orderDateFilter.value = "";
+    resetProductForm();
+    dashboardPeriodType.value = "all";
+    dashboardYear.value = "";
+    dashboardMonth.value = "";
+    dashboardDay.value = "";
     renderDashboard();
   } else if (!wasAuthenticated) {
     setView("dashboard");
@@ -85,17 +180,138 @@ function setAuthenticated(session) {
 }
 
 function setView(view) {
-  const showDashboard = view !== "orders";
-  dashboardView.hidden = !showDashboard;
-  ordersView.hidden = showDashboard;
-  viewTitle.textContent = showDashboard ? "Dashboard" : "Pedidos";
+  const activeView = ["orders", "inventory"].includes(view) ? view : "dashboard";
+  dashboardView.hidden = activeView !== "dashboard";
+  ordersView.hidden = activeView !== "orders";
+  inventoryView.hidden = activeView !== "inventory";
+  viewTitle.textContent = {
+    dashboard: "Dashboard",
+    orders: "Pedidos",
+    inventory: "Inventario"
+  }[activeView];
   navigationButtons.forEach((button) => {
-    const active = button.dataset.adminView === (showDashboard ? "dashboard" : "orders");
+    const active = button.dataset.adminView === activeView;
     button.classList.toggle("active", active);
     if (active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   });
-  if (!showDashboard) renderOrders();
+  if (activeView === "orders") renderOrders();
+  if (activeView === "inventory") loadInventory();
+}
+
+function resetProductForm() {
+  productForm.reset();
+  productIdInput.value = "";
+  document.getElementById("admin-product-form-title").textContent = "Agregar producto";
+  productSaveButton.textContent = "Guardar producto";
+  productCancelButton.hidden = true;
+}
+
+function renderInventory() {
+  inventoryList.replaceChildren();
+  inventoryCount.textContent = `${products.length} ${products.length === 1 ? "producto" : "productos"}`;
+
+  if (products.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 4;
+    cell.className = "admin-inventory-empty";
+    cell.textContent = "No hay productos registrados.";
+    row.appendChild(cell);
+    inventoryList.appendChild(row);
+    return;
+  }
+
+  products.forEach((product) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("td");
+    name.textContent = product.nombre || "Sin nombre";
+    const price = document.createElement("td");
+    price.textContent = formatCurrency(product.precio);
+    const stock = document.createElement("td");
+    stock.textContent = Number.isFinite(Number(product.stock_actual)) ? String(Number(product.stock_actual)) : "—";
+    const actions = document.createElement("td");
+    actions.className = "admin-inventory-actions";
+
+    const editButton = document.createElement("button");
+    editButton.className = "admin-secondary-button";
+    editButton.type = "button";
+    editButton.dataset.productAction = "edit";
+    editButton.dataset.productId = String(product.id);
+    editButton.textContent = "Editar";
+    editButton.setAttribute("aria-label", `Editar ${product.nombre || "producto"}`);
+
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "admin-secondary-button admin-delete-button";
+    deleteButton.type = "button";
+    deleteButton.dataset.productAction = "delete";
+    deleteButton.dataset.productId = String(product.id);
+    deleteButton.textContent = "Eliminar";
+    deleteButton.setAttribute("aria-label", `Eliminar ${product.nombre || "producto"}`);
+
+    actions.append(editButton, deleteButton);
+    row.append(name, price, stock, actions);
+    inventoryList.appendChild(row);
+  });
+}
+
+async function loadInventory(showLoading = true) {
+  if (showLoading) showMessage(inventoryMessage, "Cargando inventario…");
+  try {
+    const { data, error } = await supabase
+      .from("productos")
+      .select("*")
+      .order("nombre");
+    if (error) throw error;
+
+    products = Array.isArray(data) ? data : [];
+    renderInventory();
+    if (showLoading) showMessage(inventoryMessage, `${products.length} productos cargados.`, "success");
+    return true;
+  } catch (error) {
+    console.error("Error al cargar el inventario:", error);
+    showMessage(inventoryMessage, getAdminErrorMessage(error), "error");
+    return false;
+  }
+}
+
+function editProduct(product) {
+  productIdInput.value = String(product.id);
+  productNameInput.value = product.nombre || "";
+  productPriceInput.value = String(product.precio ?? "");
+  productStockInput.value = String(product.stock_actual ?? 0);
+  productImageInput.value = product.imagen || "";
+  document.getElementById("admin-product-form-title").textContent = "Editar producto";
+  productSaveButton.textContent = "Guardar cambios";
+  productCancelButton.hidden = false;
+  productNameInput.focus();
+}
+
+async function deleteProduct(product) {
+  if (!window.confirm(`¿Eliminar "${product.nombre || "este producto"}" del inventario?`)) return;
+  showMessage(inventoryMessage, "Eliminando producto…");
+  try {
+    const { data, error } = await supabase
+      .from("productos")
+      .delete()
+      .eq("id", product.id)
+      .select("id");
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error("No se eliminó el producto. Revisa la política RLS o ejecuta supabase/admin_inventory_policies.sql.");
+    }
+
+    if (productIdInput.value === String(product.id)) resetProductForm();
+    const refreshed = await loadInventory(false);
+    showMessage(
+      inventoryMessage,
+      refreshed ? "Producto eliminado correctamente." : "Producto eliminado, pero no se pudo actualizar la lista.",
+      refreshed ? "success" : "error"
+    );
+  } catch (error) {
+    console.error("Error al eliminar el producto:", error);
+    showMessage(inventoryMessage, getAdminErrorMessage(error), "error");
+  }
 }
 
 function getStatusLabel(value) {
@@ -138,6 +354,8 @@ function renderOrder(order) {
   details.className = "admin-order-details";
   details.appendChild(createDetail("Total", formatCurrency(order.total)));
   details.appendChild(createDetail("Franja", order.franja_horaria || "No especificada"));
+  const orderDate = getOrderDateLabel(order);
+  if (orderDate) details.appendChild(createDetail("Fecha", orderDate));
 
   const buyer = order.comprador && typeof order.comprador === "object" ? order.comprador : {};
   details.appendChild(createDetail("Cliente", buyer.nombre || "No especificado"));
@@ -226,6 +444,7 @@ function renderOrder(order) {
 function getFilteredOrders() {
   const searchTerm = orderSearchInput.value.trim().toLocaleLowerCase();
   const selectedStatus = statusFilter.value;
+  const selectedDate = orderDateFilter.value;
   const selectedGroup = statusGroups.find((group) => group.key === selectedStatus);
   const selectedStates = selectedStatus === "pending" ? preparingStates : selectedGroup?.states;
   return orders.filter((order) => {
@@ -244,7 +463,8 @@ function getFilteredOrders() {
     } else if (selectedStatus) {
       matchesStatus = order.estado === selectedStatus;
     }
-    return matchesSearch && matchesStatus;
+    const matchesDate = !selectedDate || getOrderDateKey(order) === selectedDate;
+    return matchesSearch && matchesStatus && matchesDate;
   });
 }
 
@@ -270,14 +490,17 @@ function renderOrders() {
   refreshStatusOptions();
   const filteredOrders = getFilteredOrders();
   ordersList.replaceChildren();
-  filteredCount.textContent = `${filteredOrders.length} ${filteredOrders.length === 1 ? "pedido" : "pedidos"}`;
+  const hasFilters = Boolean(searchTerm || statusFilter.value || orderDateFilter.value);
+  filteredCount.textContent = hasFilters
+    ? `${filteredOrders.length} de ${orders.length} pedidos`
+    : `${filteredOrders.length} ${filteredOrders.length === 1 ? "pedido" : "pedidos"}`;
 
   if (filteredOrders.length === 0) {
     showMessage(
       ordersMessage,
       orders.length === 0
         ? "No hay pedidos registrados todavía."
-        : searchTerm || statusFilter.value
+        : hasFilters
           ? "No se encontraron pedidos con esos criterios."
           : "No hay pedidos para mostrar."
     );
@@ -292,15 +515,17 @@ function renderOrders() {
 }
 
 function renderDashboard() {
-  const countStates = (states) => orders.filter((order) => states.includes(order.estado)).length;
+  refreshDashboardDateOptions();
+  const dashboardOrders = getDashboardOrders();
+  const countStates = (states) => dashboardOrders.filter((order) => states.includes(order.estado)).length;
   const preparingCount = countStates(preparingStates);
   const readyCount = countStates(["LISTO_PARA_RECOGER", "LISTO_PARA_RECOGER_EN_CAMPUS_ETITC"]);
-  const totalValue = orders.reduce((total, order) => {
+  const totalValue = dashboardOrders.reduce((total, order) => {
     const value = Number(order.total);
     return total + (Number.isFinite(value) ? value : 0);
   }, 0);
 
-  document.getElementById("admin-metric-total").textContent = String(orders.length);
+  document.getElementById("admin-metric-total").textContent = String(dashboardOrders.length);
   document.getElementById("admin-metric-preparing").textContent = String(preparingCount);
   document.getElementById("admin-metric-ready").textContent = String(readyCount);
   document.getElementById("admin-metric-value").textContent = formatCurrency(totalValue);
@@ -311,7 +536,7 @@ function renderDashboard() {
     ...group,
     count: countStates(group.states)
   }));
-  const otherCount = orders.filter((order) =>
+  const otherCount = dashboardOrders.filter((order) =>
     !statusGroups.some((group) => group.states.includes(order.estado))
   ).length;
   if (otherCount) groups.push({ key: "other", label: "Otros estados", states: [], count: otherCount });
@@ -339,12 +564,12 @@ function renderDashboard() {
     statusSummary.appendChild(row);
   });
 
-  renderProductSummary();
+  renderProductSummary(dashboardOrders);
 }
 
-function getProductPerformance() {
+function getProductPerformance(dashboardOrders) {
   const products = new Map();
-  orders.forEach((order, orderIndex) => {
+  dashboardOrders.forEach((order, orderIndex) => {
     if (!Array.isArray(order.items)) return;
     order.items.forEach((item) => {
       if (!item || typeof item !== "object") return;
@@ -374,19 +599,19 @@ function getProductPerformance() {
     .sort((first, second) => second.units - first.units || second.value - first.value);
 }
 
-function renderProductSummary() {
-  const products = getProductPerformance();
+function renderProductSummary(dashboardOrders) {
+  const products = getProductPerformance(dashboardOrders);
   productSummary.replaceChildren();
   if (products.length === 0) {
     const emptyState = document.createElement("p");
     emptyState.className = "admin-product-empty";
-    emptyState.textContent = "Aún no hay detalle de productos para analizar.";
+    emptyState.textContent = "No hay productos vendidos en el periodo seleccionado.";
     productSummary.appendChild(emptyState);
     return;
   }
 
   const maxUnits = products[0].units;
-  products.slice(0, 8).forEach((product, index) => {
+  products.forEach((product, index) => {
     const row = document.createElement("div");
     row.className = "admin-product-row";
     const rank = document.createElement("span");
@@ -415,13 +640,6 @@ function renderProductSummary() {
     row.append(rank, details, value);
     productSummary.appendChild(row);
   });
-
-  if (products.length > 8) {
-    const remaining = document.createElement("p");
-    remaining.className = "admin-product-note";
-    remaining.textContent = `Mostrando los 8 más pedidos de ${products.length} productos.`;
-    productSummary.appendChild(remaining);
-  }
 }
 
 function csvCell(value) {
@@ -462,7 +680,10 @@ function exportOrders() {
 
 function getAdminErrorMessage(error) {
   if (error.code === "PGRST202") {
-    return "Faltan las funciones del panel. Ejecuta supabase/admin_panel.sql en el SQL Editor de Supabase.";
+    if (String(error.message || "").includes("admin_listar_ordenes_con_fecha")) {
+      return "Falta la función que incluye la fecha del pedido. Ejecuta supabase/admin_order_dates.sql en el SQL Editor de Supabase.";
+    }
+    return `Falta una función del panel en Supabase: ${error.message || "revisa la configuración del panel"}`;
   }
   if (error.code === "42501" || error.code === "P0001") {
     return "Esta cuenta inició sesión, pero no tiene permisos de administrador. Revisa la lista privada de administradores en Supabase.";
@@ -495,7 +716,7 @@ async function loadOrders() {
   ordersList.replaceChildren();
 
   try {
-    const { data, error } = await supabase.rpc("admin_listar_ordenes");
+    const { data, error } = await supabase.rpc("admin_listar_ordenes_con_fecha");
     if (error) throw error;
 
     orders = Array.isArray(data) ? data : [];
@@ -542,8 +763,67 @@ loginForm.addEventListener("submit", async (event) => {
   }
 });
 
-refreshButton.addEventListener("click", loadOrders);
+refreshButton.addEventListener("click", async () => {
+  await loadOrders();
+  if (!inventoryView.hidden) await loadInventory();
+});
 exportButton.addEventListener("click", exportOrders);
+productForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const productId = productIdInput.value;
+  const payload = {
+    nombre: productNameInput.value.trim(),
+    precio: Number(productPriceInput.value),
+    stock_actual: Number(productStockInput.value),
+    imagen: productImageInput.value.trim() || null
+  };
+
+  productSaveButton.disabled = true;
+  showMessage(inventoryMessage, productId ? "Guardando cambios…" : "Agregando producto…");
+  try {
+    if (productId) {
+      const { data, error } = await supabase
+        .from("productos")
+        .update(payload)
+        .eq("id", productId)
+        .select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) {
+        throw new Error("No se actualizó el producto. Revisa la política RLS o ejecuta supabase/admin_inventory_policies.sql.");
+      }
+    } else {
+      const { error } = await supabase.from("productos").insert(payload);
+      if (error) throw error;
+    }
+
+    resetProductForm();
+    const refreshed = await loadInventory(false);
+    if (refreshed) {
+      showMessage(inventoryMessage, productId ? "Producto actualizado correctamente." : "Producto agregado correctamente.", "success");
+    } else {
+      showMessage(inventoryMessage, "Producto guardado, pero no se pudo actualizar la lista.", "error");
+    }
+  } catch (error) {
+    console.error("Error al guardar el producto:", error);
+    showMessage(inventoryMessage, getAdminErrorMessage(error), "error");
+  } finally {
+    productSaveButton.disabled = false;
+    if (productIdInput.value) productSaveButton.textContent = "Guardar cambios";
+  }
+});
+productCancelButton.addEventListener("click", resetProductForm);
+inventoryList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-product-action]");
+  if (!button) return;
+  const product = products.find((item) => String(item.id) === button.dataset.productId);
+  if (!product) return;
+  if (button.dataset.productAction === "edit") editProduct(product);
+  if (button.dataset.productAction === "delete") deleteProduct(product);
+});
+dashboardPeriodType.addEventListener("change", updateDashboardDateFields);
+dashboardYear.addEventListener("change", renderDashboard);
+dashboardMonth.addEventListener("change", renderDashboard);
+dashboardDay.addEventListener("change", renderDashboard);
 viewButtons.forEach((button) => {
   button.addEventListener("click", () => setView(button.dataset.adminView));
 });
@@ -556,6 +836,13 @@ dashboardView.addEventListener("click", (event) => {
 });
 orderSearchInput.addEventListener("input", renderOrders);
 statusFilter.addEventListener("change", renderOrders);
+orderDateFilter.addEventListener("change", renderOrders);
+clearFiltersButton.addEventListener("click", () => {
+  orderSearchInput.value = "";
+  statusFilter.value = "";
+  orderDateFilter.value = "";
+  renderOrders();
+});
 clearSearchButton.addEventListener("click", () => {
   orderSearchInput.value = "";
   renderOrders();

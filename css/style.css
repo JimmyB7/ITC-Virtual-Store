@@ -1990,6 +1990,96 @@ body::after {
   font-size: 0.5rem;
 }
 
+.admin-dashboard-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: 15px;
+  background: rgba(10, 15, 18, 0.32);
+}
+
+.admin-inventory-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.admin-inventory-fields {
+  display: grid;
+  gap: 13px;
+  margin-top: 18px;
+}
+
+.admin-inventory-form-actions,
+.admin-inventory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-inventory-form-actions {
+  margin-top: 16px;
+}
+
+.admin-inventory-table-wrap {
+  overflow-x: auto;
+  margin-top: 17px;
+}
+
+.admin-inventory-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.admin-inventory-table th,
+.admin-inventory-table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.8rem;
+}
+
+.admin-inventory-table th {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.admin-inventory-table td:first-child {
+  min-width: 120px;
+  font-weight: 600;
+}
+
+.admin-inventory-empty {
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.admin-inventory-actions {
+  min-width: 150px;
+}
+
+.admin-inventory-actions .admin-secondary-button,
+.admin-inventory-form-actions .admin-secondary-button {
+  min-height: 38px;
+  padding: 7px 10px;
+  font-size: 0.78rem;
+}
+
+.admin-delete-button {
+  color: #ff9a91;
+}
+
+.admin-delete-button:hover {
+  border-color: rgba(255, 110, 98, 0.45);
+  background: rgba(255, 110, 98, 0.1);
+}
+
 .admin-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2283,8 +2373,14 @@ body::after {
 
 .admin-search-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(190px, 0.8fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(150px, 0.8fr);
+  align-items: end;
   gap: 14px;
+}
+
+.admin-filters-clear {
+  min-height: 52px;
+  white-space: nowrap;
 }
 
 .admin-order-search-intro {
@@ -2608,6 +2704,10 @@ body::after {
   }
 
   .admin-dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-inventory-layout {
     grid-template-columns: 1fr;
   }
 

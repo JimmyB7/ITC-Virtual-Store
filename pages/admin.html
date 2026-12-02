@@ -70,6 +70,10 @@
               <span>Pedidos</span>
               <span id="admin-nav-order-count" class="admin-nav-count">0</span>
             </button>
+            <button class="admin-nav-button" type="button" data-admin-view="inventory">
+              <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i>
+              <span>Inventario</span>
+            </button>
             <a class="admin-nav-button" href="../index.html">
               <i class="fa-solid fa-store" aria-hidden="true"></i>
               <span>Ir a la tienda</span>
@@ -109,6 +113,30 @@
               </div>
               <span class="admin-live-indicator"><i class="fa-solid fa-circle" aria-hidden="true"></i> Datos actuales</span>
             </div>
+
+            <section class="admin-dashboard-filters" aria-label="Filtrar indicadores por fecha">
+              <div class="admin-search-field">
+                <label for="admin-dashboard-period-type">Periodo</label>
+                <select id="admin-dashboard-period-type" class="admin-status-filter">
+                  <option value="all">Todo el tiempo</option>
+                  <option value="year">Año</option>
+                  <option value="month">Mes</option>
+                  <option value="day">Día</option>
+                </select>
+              </div>
+              <div id="admin-dashboard-year-field" class="admin-search-field" hidden>
+                <label for="admin-dashboard-year">Año</label>
+                <select id="admin-dashboard-year" class="admin-status-filter"></select>
+              </div>
+              <div id="admin-dashboard-month-field" class="admin-search-field" hidden>
+                <label for="admin-dashboard-month">Mes</label>
+                <input id="admin-dashboard-month" class="admin-status-filter" type="month">
+              </div>
+              <div id="admin-dashboard-day-field" class="admin-search-field" hidden>
+                <label for="admin-dashboard-day">Día</label>
+                <input id="admin-dashboard-day" class="admin-status-filter" type="date">
+              </div>
+            </section>
 
             <div class="admin-metrics">
               <article class="admin-metric-card">
@@ -175,13 +203,85 @@
               <section class="admin-dashboard-card admin-product-performance" aria-labelledby="admin-products-title">
                 <div class="admin-card-heading">
                   <div>
-                    <p class="admin-card-eyebrow">INVENTARIO</p>
-                    <h2 id="admin-products-title">Productos más pedidos</h2>
+                    <p class="admin-card-eyebrow">VENTAS</p>
+                    <h2 id="admin-products-title">Productos vendidos</h2>
                   </div>
                   <i class="fa-solid fa-chart-column" aria-hidden="true"></i>
                 </div>
-                <p class="admin-product-note">Usa esta información para planear reposiciones. Los valores corresponden a los pedidos registrados.</p>
+                <p class="admin-product-note">Productos incluidos en los pedidos del periodo seleccionado. Se muestran unidades, pedidos y valor vendido.</p>
                 <div id="admin-product-summary" class="admin-product-summary" aria-live="polite"></div>
+              </section>
+            </div>
+          </section>
+
+          <section id="admin-inventory-view" class="admin-view" aria-labelledby="admin-inventory-title" hidden>
+            <div class="admin-view-intro">
+              <div>
+                <h2 id="admin-inventory-title">Inventario</h2>
+                <p>Administra los productos y sus existencias en la tienda.</p>
+              </div>
+              <span id="admin-inventory-count" class="admin-filtered-count">0 productos</span>
+            </div>
+
+            <p id="admin-inventory-message" class="admin-message" role="status" aria-live="polite"></p>
+
+            <div class="admin-inventory-layout">
+              <section class="admin-dashboard-card" aria-labelledby="admin-product-form-title">
+                <div class="admin-card-heading">
+                  <div>
+                    <p class="admin-card-eyebrow">PRODUCTOS</p>
+                    <h2 id="admin-product-form-title">Agregar producto</h2>
+                  </div>
+                  <i class="fa-solid fa-circle-plus" aria-hidden="true"></i>
+                </div>
+                <form id="admin-product-form">
+                  <input id="admin-product-id" type="hidden">
+                  <div class="admin-inventory-fields">
+                    <div class="admin-search-field">
+                      <label for="admin-product-name">Nombre</label>
+                      <input id="admin-product-name" class="admin-status-filter" name="nombre" type="text" maxlength="120" required>
+                    </div>
+                    <div class="admin-search-field">
+                      <label for="admin-product-price">Precio (COP)</label>
+                      <input id="admin-product-price" class="admin-status-filter" name="precio" type="number" min="0" step="1" required>
+                    </div>
+                    <div class="admin-search-field">
+                      <label for="admin-product-stock">Existencias</label>
+                      <input id="admin-product-stock" class="admin-status-filter" name="stock_actual" type="number" min="0" step="1" required>
+                    </div>
+                    <div class="admin-search-field admin-inventory-image-field">
+                      <label for="admin-product-image">Ruta o URL de imagen</label>
+                      <input id="admin-product-image" class="admin-status-filter" name="imagen" type="text" maxlength="500" placeholder="assets/images/producto.png">
+                    </div>
+                  </div>
+                  <div class="admin-inventory-form-actions">
+                    <button id="admin-product-save" class="btn-primary" type="submit">Guardar producto</button>
+                    <button id="admin-product-cancel" class="admin-secondary-button" type="button" hidden>Cancelar edición</button>
+                  </div>
+                </form>
+              </section>
+
+              <section class="admin-dashboard-card" aria-labelledby="admin-inventory-list-title">
+                <div class="admin-card-heading">
+                  <div>
+                    <p class="admin-card-eyebrow">CATÁLOGO</p>
+                    <h2 id="admin-inventory-list-title">Productos registrados</h2>
+                  </div>
+                  <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i>
+                </div>
+                <div class="admin-inventory-table-wrap">
+                  <table class="admin-inventory-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Producto</th>
+                        <th scope="col">Precio</th>
+                        <th scope="col">Stock</th>
+                        <th scope="col">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody id="admin-inventory-list"></tbody>
+                  </table>
+                </div>
               </section>
             </div>
           </section>
@@ -229,6 +329,13 @@
                     <option value="">Todos los estados</option>
                   </select>
                 </div>
+                <div class="admin-search-field">
+                  <label for="admin-order-date-filter">Fecha del pedido</label>
+                  <input id="admin-order-date-filter" class="admin-status-filter" type="date">
+                </div>
+                <button id="admin-order-filters-clear" class="admin-secondary-button admin-filters-clear" type="button">
+                  Limpiar filtros
+                </button>
               </div>
             </section>
 
